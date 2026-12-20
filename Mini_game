@@ -1,0 +1,1004 @@
+import tkinter as tk
+import random
+import math
+import os
+
+# ==========================================
+# ARTIN: LAST STAND ULTIMATE EDITION
+# Created by Artin Feizi
+# Python 3.13 | Standard Library Only
+# ==========================================
+
+W, H = 1000, 680
+WORLD_W, WORLD_H = 2200, 1600
+
+root = tk.Tk()
+root.title("ARTIN | LAST STAND ULTIMATE")
+root.geometry(f"{W}x{H}")
+root.resizable(False, False)
+root.configure(bg="#080e19")
+
+cv = tk.Canvas(
+    root, width=W, height=H,
+    bg="#101a29", highlightthickness=0
+)
+cv.pack()
+
+keys = set()
+state = "menu"
+
+player = {}
+enemies = []
+bullets = []
+particles = []
+medkits = []
+coins = []
+
+camera = {"x": 0, "y": 0}
+
+score = 0
+wave = 0
+kills = 0
+money = 0
+spawn_left = 0
+spawn_clock = 0
+game_clock = 0
+paused = False
+high_score = 0
+
+def load_record():
+    global high_score
+    try:
+        with open("artin_record.txt", "r") as f:
+            high_score = int(f.read())
+    except:
+        high_score = 0
+
+def save_record():
+    global high_score
+    if score > high_score:
+        high_score = score
+        try:
+            with open("artin_record.txt", "w") as f:
+                f.write(str(high_score))
+        except:
+            pass
+
+load_record()
+
+def new_player():
+    return {
+        "x": WORLD_W // 2,
+        "y": WORLD_H // 2,
+        "hp": 100,
+        "max_hp": 100,
+        "speed": 4.5,
+        "damage": 1,
+        "fire_rate": 11,
+        "cooldown": 0,
+        "invincible": 0,
+        "level": 1,
+        "xp": 0,
+        "next_xp": 100,
+        "weapon": "PULSE RIFLE"
+    }
+
+def start_game():
+    global player, enemies, bullets, particles
+    global medkits, coins, score, wave, kills
+    global money, spawn_left, spawn_clock
+    global game_clock, state, paused
+
+    player = new_player()
+
+    enemies = []
+    bullets = []
+    particles = []
+    medkits = []
+    coins = []
+
+    score = 0
+    wave = 0
+    kills = 0
+    money = 0
+    spawn_left = 0
+    spawn_clock = 0
+    game_clock = 0
+    paused = False
+
+    state = "play"
+    start_wave()
+
+def start_wave():
+    global wave, spawn_left, spawn_clock
+
+    wave += 1
+    spawn_left = 4 + wave * 2
+    spawn_clock = 0
+
+    if wave % 5 == 0:
+        spawn_enemy("boss")
+
+def key_down(e):
+    global state, paused
+
+    k = e.keysym.lower()
+    keys.add(k)
+
+    if state == "menu" and k == "return":
+        start_game()
+
+    elif state == "gameover" and k == "r":
+        start_game()
+
+    elif state == "play":
+        if k == "p":
+            paused = not paused
+
+        elif k == "b":
+            if not paused:
+                state = "shop"
+
+    elif state == "shop":
+        if k == "escape":
+            state = "play"
+
+        elif k in ("1", "2", "3"):
+            buy_upgrade(int(k))
+
+def key_up(e):
+    keys.discard(e.keysym.lower())
+
+root.bind("<KeyPress>", key_down)
+root.bind("<KeyRelease>", key_up)
+
+def buy_upgrade(choice):
+    global money
+
+    if choice == 1:
+        cost = 80
+        if money >= cost:
+            money -= cost
+            player["damage"] += 1
+
+    elif choice == 2:
+        cost = 100
+        if money >= cost:
+            money -= cost
+            player["speed"] += 0.5
+
+    elif choice == 3:
+        cost = 120
+        if money >= cost:
+            money -= cost
+            player["max_hp"] += 25
+            player["hp"] = min(
+                player["max_hp"],
+                player["hp"] + 25
+            )
+
+def spawn_enemy(kind=None):
+    side = random.randint(0, 3)
+
+    if side == 0:
+        x = random.randint(0, WORLD_W)
+        y = 30
+    elif side == 1:
+        x = WORLD_W - 30
+        y = random.randint(0, WORLD_H)
+    elif side == 2:
+        x = random.randint(0, WORLD_W)
+        y = WORLD_H - 30
+    else:
+        x = 30
+        y = random.randint(0, WORLD_H)
+
+    if kind is None:
+        roll = random.random()
+
+        if roll < 0.55:
+            kind = "normal"
+        elif roll < 0.82:
+            kind = "runner"
+        else:
+            kind = "tank"
+
+    data = {
+        "x": x,
+        "y": y,
+        "type": kind,
+        "flash": 0
+    }
+
+    if kind == "normal":
+        data.update({
+            "hp": 3 + wave // 3,
+            "max_hp": 3 + wave // 3,
+            "speed": 1.4 + wave * 0.025,
+            "size": 15,
+            "damage": 8,
+            "color": "#ff405f"
+        })
+
+    elif kind == "runner":
+        data.update({
+            "hp": 2 + wave // 4,
+            "max_hp": 2 + wave // 4,
+            "speed": 2.7 + wave * 0.02,
+            "size": 11,
+            "damage": 7,
+            "color": "#ffad42"
+        })
+
+    elif kind == "tank":
+        data.update({
+            "hp": 10 + wave,
+            "max_hp": 10 + wave,
+            "speed": 0.8 + wave * 0.015,
+            "size": 22,
+            "damage": 15,
+            "color": "#ad5cff"
+        })
+
+    elif kind == "boss":
+        data.update({
+            "hp": 150 + wave * 15,
+            "max_hp": 150 + wave * 15,
+            "speed": 0.9 + wave * 0.01,
+            "size": 42,
+            "damage": 24,
+            "color": "#db40ff"
+        })
+
+    enemies.append(data)
+
+def add_particles(x, y, color, amount=9):
+    for _ in range(amount):
+        angle = random.random() * math.pi * 2
+        speed = random.uniform(1, 5)
+
+        particles.append({
+            "x": x,
+            "y": y,
+            "dx": math.cos(angle) * speed,
+            "dy": math.sin(angle) * speed,
+            "life": random.randint(12, 28),
+            "color": color
+        })
+
+def shoot():
+    if not enemies:
+        return
+
+    target = min(
+        enemies,
+        key=lambda e: math.hypot(
+            e["x"] - player["x"],
+            e["y"] - player["y"]
+        )
+    )
+
+    dx = target["x"] - player["x"]
+    dy = target["y"] - player["y"]
+    distance = math.hypot(dx, dy)
+
+    if distance == 0:
+        return
+
+    bullets.append({
+        "x": player["x"],
+        "y": player["y"],
+        "dx": dx / distance * 12,
+        "dy": dy / distance * 12,
+        "damage": player["damage"]
+    })
+
+def update_camera():
+    camera["x"] = max(
+        0, min(WORLD_W - W, player["x"] - W / 2)
+    )
+
+    camera["y"] = max(
+        0, min(HORLD_H - H, player["y"] - H / 2)
+    )
+
+# Correct world height reference
+def camera_update():
+    camera["x"] = max(
+        0, min(WORLD_W - W, player["x"] - W / 2)
+    )
+    camera["y"] = max(
+        0, min(WORLD_H - H, player["y"] - H / 2)
+    )
+
+def screen_x(x):
+    return x - camera["x"]
+
+def screen_y(y):
+    return y - camera["y"]
+
+def draw_background():
+    cv.create_rectangle(
+        0, 0, W, H,
+        fill="#101a29", outline=""
+    )
+
+    step = 60
+
+    start_x = int(camera["x"] // step) * step
+    start_y = int(camera["y"] // step) * step
+
+    for x in range(start_x, int(camera["x"]) + W + step, step):
+        sx = screen_x(x)
+        cv.create_line(
+            sx, 0, sx, H,
+            fill="#1b2b40"
+        )
+
+    for y in range(start_y, int(camera["y"]) + H + step, step):
+        sy = screen_y(y)
+        cv.create_line(
+            0, sy, W, sy,
+            fill="#1b2b40"
+        )
+
+    # World boundaries
+    cv.create_rectangle(
+        screen_x(0), screen_y(0),
+        screen_x(WORLD_W), screen_y(WORLD_H),
+        outline="#00baff", width=4
+    )
+
+def draw_player():
+    x = screen_x(player["x"])
+    y = screen_y(player["y"])
+
+    if player["invincible"] > 0 and game_clock % 8 < 4:
+        return
+
+    cv.create_oval(
+        x-23, y-23, x+23, y+23,
+        fill="#004e76",
+        outline="#00d9ff",
+        width=3
+    )
+
+    cv.create_oval(
+        x-10, y-10, x+10, y+10,
+        fill="#ffffff",
+        outline="#00d9ff",
+        width=2
+    )
+
+    cv.create_text(
+        x, y+34,
+        text="ARTIN",
+        fill="#00d9ff",
+        font=("Consolas", 11, "bold")
+    )
+
+def draw_enemies():
+    for e in enemies:
+        x = screen_x(e["x"])
+        y = screen_y(e["y"])
+        s = e["size"]
+
+        cv.create_oval(
+            x-s, y-s, x+s, y+s,
+            fill=e["color"],
+            outline="white",
+            width=2
+        )
+
+        # Enemy health bar
+        bar_width = s * 2
+
+        cv.create_rectangle(
+            x-s, y-s-10,
+            x+s, y-s-5,
+            fill="#242424",
+            outline=""
+        )
+
+        cv.create_rectangle(
+            x-s, y-s-10,
+            x-s + bar_width * e["hp"] / e["max_hp"],
+            y-s-5,
+            fill="#43ef83",
+            outline=""
+        )
+
+        if e["type"] == "boss":
+            cv.create_text(
+                x, y-s-22,
+                text="BOSS",
+                fill="#ff66ff",
+                font=("Consolas", 12, "bold")
+            )
+
+def draw_hud():
+    # Main HUD
+    cv.create_rectangle(
+        15, 15, 310, 145,
+        fill="#0b1422",
+        outline="#00baff",
+        width=2
+    )
+
+    cv.create_text(
+        30, 34,
+        text="ARTIN | LAST STAND",
+        fill="#00d9ff",
+        font=("Consolas", 17, "bold"),
+        anchor="w"
+    )
+
+    cv.create_text(
+        30, 66,
+        text=f"HP: {player['hp']} / {player['max_hp']}",
+        fill="#ffffff",
+        font=("Consolas", 12),
+        anchor="w"
+    )
+
+    cv.create_rectangle(
+        30, 80, 285, 91,
+        fill="#293747",
+        outline=""
+    )
+
+    hp_width = 255 * player["hp"] / player["max_hp"]
+
+    cv.create_rectangle(
+        30, 80, 30+hp_width, 91,
+        fill="#30e879",
+        outline=""
+    )
+
+    cv.create_text(
+        30, 113,
+        text=f"SCORE: {score}   WAVE: {wave}",
+        fill="#ffd166",
+        font=("Consolas", 12, "bold"),
+        anchor="w"
+    )
+
+    # Right HUD
+    cv.create_rectangle(
+        770, 15, 985, 112,
+        fill="#0b1422",
+        outline="#ad5cff",
+        width=2
+    )
+
+    cv.create_text(
+        785, 35,
+        text="PROFILE",
+        fill="#ad5cff",
+        font=("Consolas", 15, "bold"),
+        anchor="w"
+    )
+
+    cv.create_text(
+        785, 63,
+        text=f"LEVEL: {player['level']}",
+        fill="white",
+        font=("Consolas", 12),
+        anchor="w"
+    )
+
+    cv.create_text(
+        785, 86,
+        text=f"COINS: {money}",
+        fill="#ffd166",
+        font=("Consolas", 12),
+        anchor="w"
+    )
+
+    # Bottom controls
+    cv.create_rectangle(
+        15, 625, 985, 665,
+        fill="#0b1422",
+        outline="#293747"
+    )
+
+    cv.create_text(
+        500, 645,
+        text="WASD: MOVE   |   SPACE: FIRE   |   B: SHOP   |   P: PAUSE",
+        fill="#9db6cc",
+        font=("Consolas", 11)
+    )
+
+def draw_particles():
+    for p in particles:
+        x = screen_x(p["x"])
+        y = screen_y(p["y"])
+
+        cv.create_oval(
+            x-3, y-3, x+3, y+3,
+            fill=p["color"],
+            outline=""
+        )
+
+def draw_items():
+    for m in medkits:
+        x = screen_x(m["x"])
+        y = screen_y(m["y"])
+
+        cv.create_rectangle(
+            x-10, y-10, x+10, y+10,
+            fill="#35ed79",
+            outline="white"
+        )
+
+        cv.create_text(
+            x, y,
+            text="+",
+            fill="white",
+            font=("Arial", 15, "bold")
+        )
+
+    for c in coins:
+        x = screen_x(c["x"])
+        y = screen_y(c["y"])
+
+        cv.create_oval(
+            x-8, y-8, x+8, y+8,
+            fill="#ffd166",
+            outline="#ffffff"
+        )
+
+def level_up():
+    if player["xp"] >= player["next_xp"]:
+        player["xp"] -= player["next_xp"]
+        player["level"] += 1
+        player["next_xp"] = int(player["next_xp"] * 1.4)
+        player["max_hp"] += 10
+        player["hp"] = player["max_hp"]
+        player["damage"] += 1
+
+def update_game():
+    global score, money, kills
+    global spawn_left, spawn_clock
+    global game_clock, state
+
+    game_clock += 1
+
+    # Movement
+    dx = 0
+    dy = 0
+
+    if "w" in keys or "up" in keys:
+        dy -= 1
+    if "s" in keys or "down" in keys:
+        dy += 1
+    if "a" in keys or "left" in keys:
+        dx -= 1
+    if "d" in keys or "right" in keys:
+        dx += 1
+
+    distance = math.hypot(dx, dy)
+
+    if distance:
+        player["x"] += dx / distance * player["speed"]
+        player["y"] += dy / distance * player["speed"]
+
+    player["x"] = max(25, min(WORLD_W-25, player["x"]))
+    player["y"] = max(25, min(WORLD_H-25, player["y"]))
+
+    camera_update()
+
+    # Automatic weapon
+    if player["cooldown"] > 0:
+        player["cooldown"] -= 1
+
+    if "space" in keys and player["cooldown"] == 0:
+        shoot()
+        player["cooldown"] = player["fire_rate"]
+
+    if player["invincible"] > 0:
+        player["invincible"] -= 1
+
+    # Wave spawning
+    if spawn_left > 0:
+        spawn_clock += 1
+
+        if spawn_clock >= 35:
+            spawn_enemy()
+            spawn_left -= 1
+            spawn_clock = 0
+
+    elif not enemies:
+        start_wave()
+
+    # Enemy AI
+    for e in enemies[:]:
+        dx = player["x"] - e["x"]
+        dy = player["y"] - e["y"]
+        dist = math.hypot(dx, dy)
+
+        if dist > 0:
+            e["x"] += dx / dist * e["speed"]
+            e["y"] += dy / dist * e["speed"]
+
+        if dist < e["size"] + 22:
+            if player["invincible"] == 0:
+                player["hp"] -= e["damage"]
+                player["invincible"] = 35
+
+                add_particles(
+                    player["x"], player["y"],
+                    "#ff405f", 12
+                )
+
+    # Bullets
+    for b in bullets[:]:
+        b["x"] += b["dx"]
+        b["y"] += b["dy"]
+
+        if (
+            b["x"] < 0 or b["x"] > WORLD_W
+            or b["y"] < 0 or b["y"] > WORLD_H
+        ):
+            bullets.remove(b)
+            continue
+
+        for e in enemies[:]:
+            if math.hypot(
+                b["x"] - e["x"],
+                b["y"] - e["y"]
+            ) < e["size"] + 6:
+
+                e["hp"] -= b["damage"]
+
+                add_particles(
+                    b["x"], b["y"],
+                    "#ffe66d", 3
+                )
+
+                if b in bullets:
+                    bullets.remove(b)
+
+                if e["hp"] <= 0:
+                    enemies.remove(e)
+
+                    kills += 1
+                    score += 100 if e["type"] == "boss" else 10
+                    money += 50 if e["type"] == "boss" else 5
+
+                    player["xp"] += 30 if e["type"] == "boss" else 10
+
+                    add_particles(
+                        e["x"], e["y"],
+                        e["color"], 20
+                    )
+
+                    if random.random() < 0.20:
+                        medkits.append({
+                            "x": e["x"],
+                            "y": e["y"]
+                        })
+
+                    if random.random() < 0.65:
+                        coins.append({
+                            "x": e["x"],
+                            "y": e["y"]
+                        })
+
+                break
+
+    # Particles
+    for p in particles[:]:
+        p["x"] += p["dx"]
+        p["y"] += p["dy"]
+        p["life"] -= 1
+
+        if p["life"] <= 0:
+            particles.remove(p)
+
+    # Pickups
+    for m in medkits[:]:
+        if math.hypot(
+            player["x"]-m["x"],
+            player["y"]-m["y"]
+        ) < 28:
+            player["hp"] = min(
+                player["max_hp"],
+                player["hp"] + 25
+            )
+            medkits.remove(m)
+
+    for c in coins[:]:
+        if math.hypot(
+            player["x"]-c["x"],
+            player["y"]-c["y"]
+        ) < 28:
+            money += 10
+            coins.remove(c)
+
+    level_up()
+
+    if player["hp"] <= 0:
+        state = "gameover"
+        save_record()
+
+def draw_game():
+    cv.delete("all")
+
+    draw_background()
+    draw_items()
+    draw_particles()
+
+    for b in bullets:
+        x = screen_x(b["x"])
+        y = screen_y(b["y"])
+
+        cv.create_oval(
+            x-5, y-5, x+5, y+5,
+            fill="#ffe66d",
+            outline="#ffffff"
+        )
+
+    draw_enemies()
+    draw_player()
+    draw_hud()
+
+    # XP bar
+    cv.create_rectangle(
+        770, 125, 985, 145,
+        fill="#1e2b3c",
+        outline="#ad5cff"
+    )
+
+    xp_width = 215 * player["xp"] / player["next_xp"]
+
+    cv.create_rectangle(
+        770, 125, 770+xp_width, 145,
+        fill="#ad5cff",
+        outline=""
+    )
+
+    cv.create_text(
+        877, 135,
+        text=f"XP {player['xp']} / {player['next_xp']}",
+        fill="white",
+        font=("Consolas", 9, "bold")
+    )
+
+def draw_menu():
+    cv.delete("all")
+
+    cv.create_rectangle(
+        0, 0, W, H,
+        fill="#080e19",
+        outline=""
+    )
+
+    for _ in range(35):
+        x = random.randint(0, W)
+        y = random.randint(0, H)
+
+        cv.create_oval(
+            x, y, x+2, y+2,
+            fill="#35516c",
+            outline=""
+        )
+
+    cv.create_text(
+        W/2, 150,
+        text="ARTIN",
+        fill="#00d9ff",
+        font=("Consolas", 58, "bold")
+    )
+
+    cv.create_text(
+        W/2, 225,
+        text="LAST STAND",
+        fill="white",
+        font=("Consolas", 38, "bold")
+    )
+
+    cv.create_text(
+        W/2, 280,
+        text="ULTIMATE SURVIVAL EDITION",
+        fill="#ad5cff",
+        font=("Consolas", 16, "bold")
+    )
+
+    cv.create_rectangle(
+        300, 340, 700, 420,
+        fill="#10273a",
+        outline="#00d9ff",
+        width=3
+    )
+
+    cv.create_text(
+        W/2, 380,
+        text="PRESS ENTER TO START",
+        fill="white",
+        font=("Consolas", 19, "bold")
+    )
+
+    cv.create_text(
+        W/2, 475,
+        text="WASD: MOVE     SPACE: FIRE",
+        fill="#9db6cc",
+        font=("Consolas", 14)
+    )
+
+    cv.create_text(
+        W/2, 515,
+        text=f"PERSONAL RECORD: {high_score}",
+        fill="#ffd166",
+        font=("Consolas", 15, "bold")
+    )
+
+    cv.create_text(
+        W/2, 615,
+        text="CREATED BY ARTIN FEIZI | 2026",
+        fill="#47627b",
+        font=("Consolas", 12)
+    )
+
+def draw_shop():
+    cv.delete("all")
+
+    cv.create_rectangle(
+        0, 0, W, H,
+        fill="#080e19",
+        outline=""
+    )
+
+    cv.create_text(
+        W/2, 100,
+        text="ARTIN'S ARMORY",
+        fill="#00d9ff",
+        font=("Consolas", 37, "bold")
+    )
+
+    cv.create_text(
+        W/2, 160,
+        text=f"AVAILABLE COINS: {money}",
+        fill="#ffd166",
+        font=("Consolas", 19, "bold")
+    )
+
+    items = [
+        ("1", "WEAPON DAMAGE +1", "80 COINS"),
+        ("2", "MOVEMENT SPEED +0.5", "100 COINS"),
+        ("3", "MAX HEALTH +25", "120 COINS")
+    ]
+
+    for i, item in enumerate(items):
+        y = 230 + i * 105
+
+        cv.create_rectangle(
+            200, y, 800, y+75,
+            fill="#142438",
+            outline="#00baff",
+            width=2
+        )
+
+        cv.create_text(
+            240, y+37,
+            text=item[0],
+            fill="#ffd166",
+            font=("Consolas", 22, "bold")
+        )
+
+        cv.create_text(
+            340, y+25,
+            text=item[1],
+            fill="white",
+            font=("Consolas", 15, "bold"),
+            anchor="w"
+        )
+
+        cv.create_text(
+            340, y+50,
+            text=item[2],
+            fill="#30e879",
+            font=("Consolas", 12),
+            anchor="w"
+        )
+
+    cv.create_text(
+        W/2, 590,
+        text="PRESS 1 / 2 / 3 TO BUY     ESC TO RETURN",
+        fill="#9db6cc",
+        font=("Consolas", 14)
+    )
+
+def draw_gameover():
+    cv.delete("all")
+
+    cv.create_rectangle(
+        0, 0, W, H,
+        fill="#080e19",
+        outline=""
+    )
+
+    cv.create_text(
+        W/2, 180,
+        text="MISSION FAILED",
+        fill="#ff405f",
+        font=("Consolas", 42, "bold")
+    )
+
+    cv.create_text(
+        W/2, 270,
+        text=f"FINAL SCORE: {score}",
+        fill="white",
+        font=("Consolas", 23)
+    )
+
+    cv.create_text(
+        W/2, 320,
+        text=f"WAVE REACHED: {wave}",
+        fill="#00d9ff",
+        font=("Consolas", 18)
+    )
+
+    cv.create_text(
+        W/2, 370,
+        text=f"ENEMIES DEFEATED: {kills}",
+        fill="#ffd166",
+        font=("Consolas", 18)
+    )
+
+    cv.create_text(
+        W/2, 460,
+        text=f"PERSONAL RECORD: {high_score}",
+        fill="#ad5cff",
+        font=("Consolas", 18, "bold")
+    )
+
+    cv.create_text(
+        W/2, 545,
+        text="PRESS R TO PLAY AGAIN",
+        fill="#30e879",
+        font=("Consolas", 19, "bold")
+    )
+
+def loop():
+    if state == "menu":
+        draw_menu()
+
+    elif state == "play":
+        if not paused:
+            update_game()
+
+        draw_game()
+
+        if paused:
+            cv.create_rectangle(
+                250, 250, 750, 430,
+                fill="#080e19",
+                outline="#00d9ff",
+                width=3
+            )
+
+            cv.create_text(
+                W/2, 315,
+                text="PAUSED",
+                fill="#00d9ff",
+                font=("Consolas", 38, "bold")
+            )
+
+            cv.create_text(
+                W/2, 370,
+                text="PRESS P TO CONTINUE",
+                fill="white",
+                font=("Consolas", 15)
+            )
+
+    elif state == "shop":
+        draw_shop()
+
+    elif state == "gameover":
+        draw_gameover()
+
+    root.after(16, loop)
+
+loop()
+root.mainloop()
